@@ -1,8 +1,25 @@
 /* Blocco dell'app (schermata, tastierino PIN) e schermata Sicurezza. */
 
-/* Finché l'app è bloccata (o in background) il contenuto non è visibile: nemmeno nelle miniature delle app recenti. */
-html[data-bloccato] #app, html[data-bloccato] #strato-pannelli, html[data-bloccato] #strato-toast,
-html[data-copri] #app, html[data-copri] #strato-pannelli, html[data-copri] #strato-toast { visibility: hidden; }
+/* Finché l'app è bloccata il contenuto non è visibile. */
+html[data-bloccato] #app, html[data-bloccato] #strato-pannelli, html[data-bloccato] #strato-toast { visibility: hidden; }
+
+/*
+ * App in background (miniatura delle app recenti): un velo già pronto sopra tutto, che diventa solo visibile.
+ * Android fotografa l'app appena inizia il gesto: la copertura deve arrivare nel primo fotogramma utile. Cambiare
+ * solo l'opacità di uno strato già preparato (will-change) non obbliga a ridisegnare né a reimpaginare la pagina
+ * sotto, quindi è il modo più rapido che una pagina web ha. Colore pieno: si prepara in un attimo anche con lo
+ * sfondo a foto. Sta sotto la schermata di blocco (100) e sopra pannelli (50) e messaggi (70).
+ */
+#copertura {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: var(--sfondo);
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+}
+html[data-copri] #copertura { opacity: 1; pointer-events: auto; } /* anche i tocchi: niente pulsanti premuti "alla cieca" */
 
 .blocco {
   position: fixed;
@@ -57,5 +74,6 @@ html[data-copri] #app, html[data-copri] #strato-pannelli, html[data-copri] #stra
 .sic-pin-testa p { color: var(--testo-2); }
 .sic-azioni { display: grid; gap: var(--sp-2); }
 
-/* La pagina sotto non deve scorrere (né mostrare la sua barra) mentre c'è il blocco */
-html[data-bloccato], html[data-copri] { overflow: hidden; }
+/* La pagina sotto non deve scorrere (né mostrare la sua barra) mentre c'è il blocco. Non per la copertura: cambiare
+   lo scorrimento della pagina la reimpagina tutta e ritarderebbe proprio il fotogramma che deve nasconderla. */
+html[data-bloccato] { overflow: hidden; }
