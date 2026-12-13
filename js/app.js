@@ -188,8 +188,10 @@ function mostraErrore(errore) {
       <h2>Non riesco ad aprire i dati</h2>
       <p>Il database del browser non è disponibile. Succede, ad esempio, in navigazione privata.</p>
       <p class="riga-sotto">${esc(errore?.message ?? '')}</p>
-      <button type="button" class="pulsante" onclick="location.reload()">Riprova</button>
+      <button type="button" class="pulsante" data-az="riprova">Riprova</button>
     </div>`;
+  // Il tocco si collega qui e non con un attributo nell'HTML: la regola di sicurezza (CSP, in index.html) vieta il codice inline.
+  vista.querySelector('[data-az="riprova"]').addEventListener('click', () => location.reload());
 }
 
 const CHIAVE_AGGIORNATA = 'spese2_aggiornata';

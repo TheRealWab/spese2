@@ -2,6 +2,10 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
+  <!-- Regola di sicurezza (CSP): la pagina carica codice, stili e immagini solo da questa app e non può
+       inviare dati altrove (connect-src). GitHub Pages non permette intestazioni HTTP: per questo è un meta.
+       Gli stili 'unsafe-inline' servono agli attributi style="--dim:…" delle schermate; il codice inline è vietato. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Wallet</title>
   <meta name="description" content="Spese, entrate e patrimonio: i tuoi dati restano sul tuo telefono.">
@@ -11,20 +15,8 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
 
-  <!-- Applica subito il tema scelto, prima del primo disegno, per evitare il lampo di colore sbagliato.
-       La chiave ha il prefisso spese2_ perché l'origine è condivisa con altre app. -->
-  <script>
-    try {
-      var t = localStorage.getItem('spese2_tema');
-      if (t === 'chiaro' || t === 'scuro') document.documentElement.dataset.tema = t;
-    } catch (e) { /* storage non disponibile: vale il tema di sistema */ }
-    // Con il blocco attivo, all'apertura i dati restano nascosti fin dal primo istante (js/model/blocco.js).
-    try {
-      if (localStorage.getItem('spese2_blocco') === '1' && sessionStorage.getItem('spese2_sbloccato') !== '1') {
-        document.documentElement.dataset.bloccato = '1';
-      }
-    } catch (e) { /* storage non disponibile */ }
-  </script>
+  <!-- Tema e copertura del blocco prima del primo disegno: script classico, bloccante apposta (js/avvio.js). -->
+  <script src="js/avvio.js"></script>
 
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/base.css">

@@ -455,7 +455,8 @@ export async function apriInserimento({ movimento = null, iniziale = {} } = {}) 
       aggiornaNota();
     });
     campoNota.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); impostaModoNota(false); }
+      // Mentre la tastiera sta ancora componendo una parola, Invio serve a lei: non si chiude la nota.
+      if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); impostaModoNota(false); }
     });
 
     // Tastiera fisica (desktop): cifre, virgola, backspace, invio. Solo se questo è il pannello in cima.

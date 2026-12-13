@@ -123,7 +123,7 @@ export async function mostraSchedeRicorrenti(inAttesa) {
       else if (az) agisci(az);
     });
     sfondo.addEventListener('submit', (e) => e.preventDefault());
-    sfondo.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'sr-importo') { e.preventDefault(); agisci('conferma'); } });
+    sfondo.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && e.target.id === 'sr-importo') { e.preventDefault(); agisci('conferma'); } });
     disegna();
   });
 }

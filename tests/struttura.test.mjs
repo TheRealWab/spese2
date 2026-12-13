@@ -71,7 +71,7 @@ test('chiavi di localStorage e nome del database hanno il prefisso spese2_', () 
   assert.ok(chiavi.length > 0);
   assert.match(leggi('js/db.js'), /NOME_DB = 'spese2_db'/);
   assert.match(leggi('js/model/impostazioni.js'), /CHIAVE_TEMA = 'spese2_tema'/);
-  assert.match(leggi('index.html'), /getItem\('spese2_tema'\)/);
+  assert.match(leggi('js/avvio.js'), /getItem\('spese2_tema'\)/); // letto prima del primo disegno
 });
 
 // ---- Palette e seed ----
@@ -136,4 +136,30 @@ test('ogni file JavaScript dell\'app ha una sintassi valida (un errore qui blocc
     const esito = spawnSync(process.execPath, ['--check', file], { encoding: 'utf8' });
     assert.equal(esito.status, 0, `${relative(radice, file)}: ${esito.stderr.split('\n').slice(0, 4).join(' | ')}`);
   }
+});
+
+// ---- Regola di sicurezza della pagina (CSP, meta in index.html) ----
+// Se si rompe, sul telefono il browser blocca il codice in silenzio e l'app resta vuota.
+
+const contenutoCsp = () => leggi('index.html').match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/)?.[1];
+
+test('CSP: c\'è, viene prima di script e fogli di stile e contiene le protezioni chiave', () => {
+  const html = leggi('index.html');
+  const csp = contenutoCsp();
+  assert.ok(csp, 'manca la regola di sicurezza in index.html');
+  const posizione = html.indexOf('Content-Security-Policy');
+  assert.ok(posizione < html.indexOf('<script') && posizione < html.indexOf('<link'), 'la CSP deve stare prima di script e stili');
+  const direttive = Object.fromEntries(csp.split(';').map((d) => d.trim().split(/\s+/)).map(([nome, ...valori]) => [nome, valori]));
+  assert.deepEqual(direttive['script-src'], ["'self'"], 'niente codice inline né da altri siti');
+  assert.deepEqual(direttive['connect-src'], ["'self'"], 'la pagina non deve poter inviare dati altrove');
+  assert.deepEqual(direttive['object-src'], ["'none'"]);
+  assert.deepEqual(direttive['base-uri'], ["'none'"]);
+});
+
+test('CSP: nessuno script dentro index.html e nessun gestore on…= nell\'HTML generato', () => {
+  const html = leggi('index.html');
+  for (const [, attributi] of html.matchAll(/<script([^>]*)>/g)) assert.match(attributi, /\ssrc="/, 'in index.html ogni script deve essere un file (src)');
+  const gestore = /\son[a-z]+\s*=\s*["'`]/;
+  assert.doesNotMatch(html, gestore, 'gestore on…= in index.html');
+  for (const file of elencaFile('js', ['.js'])) assert.doesNotMatch(leggi(file), gestore, `gestore on…= in ${file}: usa addEventListener`);
 });
