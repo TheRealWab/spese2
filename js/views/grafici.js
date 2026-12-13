@@ -241,9 +241,11 @@ export function monta(radice) {
     if (riga) apriDettaglioCategoria({ categoriaId: riga.dataset.id, periodo, tipo: 'spesa' });
   });
 
-  carica();
+  // pronto: la prima volta che la sezione ha i dati disegnati (serve alla transizione d'ingresso).
+  const pronto = carica();
 
   return {
+    pronto,
     /** Chiamata quando cambiano movimenti, conti, categorie o impostazioni. */
     aggiorna(dettaglio = {}) {
       if (dettaglio.evento === 'impostazioni') {

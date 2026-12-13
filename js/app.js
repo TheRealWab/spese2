@@ -24,6 +24,7 @@ import * as altro from './views/altro.js';
 import * as categorie from './views/categorie.js';
 import * as patrimonio from './views/patrimonio.js';
 import * as grafici from './views/grafici.js';
+import { conTransizione, transizioneDisponibile, entroAlPiu, nomina } from './util/transizioni.js';
 
 
 const ROTTE = [
@@ -91,14 +92,14 @@ function inizializzaBarra() {
 }
 
 /** Cambio d'area chiesto dall'utente (tocco sulla barra): aggiorna la cronologia e la schermata. */
-function naviga(id) {
+function naviga(id, opzioni = {}) {
   const rotta = ROTTE.find((r) => r.id === id) ?? ROTTE[0];
   if (rotta === rottaCorrente) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
   aggiornaCronologia(rotta);
-  mostra(rotta);
+  mostra(rotta, opzioni);
 }
 
 /**
@@ -118,15 +119,64 @@ function aggiornaCronologia(rotta) {
   }
 }
 
-/** Disegna un'area senza toccare la cronologia. */
-function mostra(rotta) {
-  if (rotta === rottaCorrente) return;
-  const contenitore = document.createElement('div');
-  contenitore.className = 'vista-entra';
-  vista.replaceChildren(contenitore);
-  istanza = rotta.vista.monta(contenitore) ?? {};
-  rottaCorrente = rotta;
+// Ogni cambio di sezione ha un numero: se ne arriva un altro prima che il primo sia disegnato, il primo rinuncia.
+let generazione = 0;
+// Dopo il "volo" di una cifra da una sezione all'altra, tornando subito indietro la cifra rifà il volo al contrario.
+let ritorno = null;
 
+/**
+ * Disegna un'area senza toccare la cronologia. Con le transizioni attive la vecchia sezione esce di lato e la nuova
+ * entra dall'altro, nella direzione della barra in basso (css/transizioni.css).
+ * `legame`: { da, a } = selettori di una cifra nella sezione che si lascia e della stessa cifra in quella nuova:
+ * la cifra "vola" dalla sua posizione alla nuova invece di scorrere con il resto.
+ */
+function mostra(rotta, { legame = null } = {}) {
+  if (rotta === rottaCorrente) return;
+  const precedente = rottaCorrente;
+  rottaCorrente = rotta;
+  const mia = ++generazione;
+  aggiornaVoceAttiva(rotta);
+
+  if (legame) ritorno = { da: rotta.id, a: precedente?.id, legame: { da: legame.a, a: legame.da } };
+  else if (ritorno && precedente?.id === ritorno.da && rotta.id === ritorno.a) { legame = ritorno.legame; ritorno = null; }
+  else ritorno = null;
+
+  const animata = Boolean(precedente) && transizioneDisponibile();
+  let togliNomi = () => {};
+  let centPartenza = null;
+  if (animata) {
+    // La vecchia sezione va fotografata dov'era sullo schermo, anche se si era scesi nella pagina.
+    document.documentElement.style.setProperty('--vt-scorri', `${-window.scrollY}px`);
+    const partenza = legame ? vista.querySelector(legame.da) : null;
+    centPartenza = partenza?.dataset.cent ?? null;
+    togliNomi = nomina([[partenza, 'cifra']]);
+  }
+
+  const disegna = async () => {
+    if (mia !== generazione) return;
+    const contenitore = document.createElement('div');
+    if (!animata) contenitore.className = 'vista-entra';
+    vista.replaceChildren(contenitore);
+    istanza = rotta.vista.monta(contenitore) ?? {};
+    window.scrollTo(0, 0);
+    if (!animata) return;
+    await entroAlPiu(istanza.pronto); // la foto della nuova sezione va fatta con i dati già disegnati
+    const arrivo = legame ? contenitore.querySelector(legame.a) : null;
+    // Vola solo se è proprio la stessa cifra (tornando indietro, nel frattempo si può aver cambiato periodo o tipo).
+    if (arrivo && arrivo.dataset.cent === centPartenza) {
+      const togliPrima = togliNomi;
+      const togliArrivo = nomina([[arrivo, 'cifra']]);
+      togliNomi = () => { togliPrima(); togliArrivo(); };
+    }
+  };
+
+  if (!animata) { disegna(); return; }
+  const verso = ROTTE.indexOf(rotta) > ROTTE.indexOf(precedente) ? 'avanti' : 'indietro';
+  conTransizione(disegna, { tipi: ['sezione', verso] }).finita.then(() => togliNomi());
+}
+
+/** Voce attiva della barra in basso e posizione del cerchio colorato. */
+function aggiornaVoceAttiva(rotta) {
   document.querySelectorAll('.nav-voce').forEach((b) => {
     if (b.dataset.rotta === rotta.id) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
@@ -135,7 +185,6 @@ function mostra(rotta) {
   barra.style.setProperty('--voce-attiva', ROTTE.indexOf(rotta));
   // Al primo disegno l'indicatore va subito al suo posto; l'animazione vale solo dai cambi successivi.
   if (!barra.dataset.animata) requestAnimationFrame(() => requestAnimationFrame(() => { barra.dataset.animata = '1'; }));
-  window.scrollTo(0, 0);
 }
 
 // ---- Tasto indietro ----
@@ -352,7 +401,7 @@ async function avvia() {
     const rotta = ROTTE.find((r) => r.id === e.detail?.rotta);
     if (!rotta) return;
     rotta.vista.preimposta?.(e.detail);
-    naviga(rotta.id);
+    naviga(rotta.id, { legame: e.detail.legame ?? null });
   });
   // Un ricorrente nuovo, modificato o ripreso si elabora subito (le sue scadenze passate si registrano senza aspettare).
   document.addEventListener('spese2:ricorrenti', (e) => {

@@ -200,16 +200,17 @@ html[data-nav="compatta"] { --nav-attuale: var(--nav-compatta); }
   box-sizing: content-box;
 }
 .nav-etichetta {
-  max-height: 1.2em;
+  interpolate-size: allow-keywords; /* l'altezza si anima fino ad "auto": niente altezze massime inventate */
+  height: auto;
   margin-top: 2px;
   overflow: hidden;
   font-size: 0.6875rem;
   font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
-  transition: max-height var(--dur-3) var(--ease), margin-top var(--dur-3) var(--ease), opacity var(--dur-2) var(--ease);
+  transition: height var(--dur-3) var(--ease), margin-top var(--dur-3) var(--ease), opacity var(--dur-2) var(--ease);
 }
-html[data-nav="compatta"] .nav-etichetta { max-height: 0; margin-top: 0; opacity: 0; }
+html[data-nav="compatta"] .nav-etichetta { height: 0; margin-top: 0; opacity: 0; }
 .nav-voce[aria-current="page"] { color: var(--accento); }
 .nav-voce:active { background: var(--scheda-2); }
 .nav-voce[aria-current="page"]:active { background: transparent; }

@@ -27,12 +27,14 @@ const plurale = (n, uno, molti) => `${n} ${n === 1 ? uno : molti}`;
  * Da chiamare PRIMA di aprire l'area per arrivarci su un periodo e un tipo precisi (per esempio dalle schede
  * Entrate e Spese di Mese). Un periodo non valido viene scartato da monta().
  */
-export function preimposta({ periodo: nuovoPeriodo = null, tipo: nuovoTipo = null } = {}) {
+export function preimposta({ periodo: nuovoPeriodo = null, tipo: nuovoTipo = null, cifra = null } = {}) {
   if (nuovoPeriodo) periodo = nuovoPeriodo;
   if ((nuovoTipo === 'spesa' || nuovoTipo === 'entrata') && nuovoTipo !== tipo) {
     tipo = nuovoTipo;
     cifreMostrate.clear();
   }
+  // La cifra arriva "in volo" dalla scheda di Mese con il suo valore: non deve ripartire da 0.
+  if (Number.isFinite(cifra)) cifreMostrate.set('hero', cifra);
 }
 
 export function monta(radice) {
@@ -135,9 +137,11 @@ export function monta(radice) {
     if (riga) apriDettaglioCategoria({ categoriaId: riga.dataset.id, periodo, tipo });
   });
 
-  disegna();
+  // pronto: la prima volta che la sezione ha i dati disegnati (serve alla transizione d'ingresso).
+  const pronto = disegna();
 
   return {
+    pronto,
     /** Chiamata quando cambiano movimenti o impostazioni. */
     aggiorna(dettaglio = {}) {
       if (dettaglio.evento === 'impostazioni' && !periodoValido(periodo, giornoInizio())) {

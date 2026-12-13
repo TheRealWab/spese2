@@ -141,8 +141,7 @@
   display: flex;
   gap: var(--sp-2);
   overflow-x: auto;
-  scrollbar-width: none;
-  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  scrollbar-width: none; /* la sfumatura sul bordo (css/transizioni.css) dice che si può scorrere */
 }
 .ins-riga-b::-webkit-scrollbar { display: none; }
 .chip-nota { flex: none; max-width: 60%; }
@@ -239,8 +238,4 @@
   .cat-nome { min-height: 2.3em; }
 }
 
-/* Con più di 12 categorie la griglia scorre: una sfumatura in basso mostra che c'è altro (vedi segnalaAltro). */
-.ins-corpo[data-altro] {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
-}
+/* Con più di 12 categorie la griglia scorre: le sfumature sui bordi stanno in css/transizioni.css. */

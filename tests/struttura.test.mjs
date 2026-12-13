@@ -163,3 +163,24 @@ test('CSP: nessuno script dentro index.html e nessun gestore on…= nell\'HTML g
   assert.doesNotMatch(html, gestore, 'gestore on…= in index.html');
   for (const file of elencaFile('js', ['.js'])) assert.doesNotMatch(leggi(file), gestore, `gestore on…= in ${file}: usa addEventListener`);
 });
+
+test('Transizioni: la barra in basso ha un nome di transizione solo durante una transizione', () => {
+  // Un elemento con view-transition-name isola la sua sfocatura (backdrop-filter): se la barra lo avesse sempre,
+  // non sfocherebbe più il contenuto che le scorre sotto.
+  for (const file of elencaFile('css', ['.css'])) {
+    for (const regola of leggi(file).split('}')) {
+      if (!/view-transition-name/.test(regola)) continue;
+      const selettore = regola.slice(0, regola.indexOf('{'));
+      if (/\.nav\b|#fab|#strato-toast|#vista/.test(selettore)) {
+        assert.match(selettore, /:active-view-transition-type\(/, `${file}: nome di transizione permanente su "${selettore.trim()}"`);
+      }
+    }
+  }
+});
+
+test('Transizioni: chi le usa ha anche un cambio istantaneo (nessuna chiamata diretta al browser fuori dal modulo)', () => {
+  for (const file of elencaFile('js', ['.js'])) {
+    if (file.endsWith('transizioni.js')) continue;
+    assert.doesNotMatch(leggi(file), /startViewTransition/, `${file}: usa conTransizione() di js/util/transizioni.js`);
+  }
+});

@@ -1,6 +1,7 @@
 // Area "Mese" (SPEC §6.1): indicatore stipendio, riepilogo del ciclo ed elenco dei movimenti per giorno.
 
 import { $ } from '../util/dom.js';
+import { conTransizione, transizioneDisponibile, quandoNessunPannello, nomina } from '../util/transizioni.js';
 import { icona } from '../util/icone.js';
 import { euro, euroCompatto, euroArrotondato, euroConSegno, etichettaCiclo, etichettaGiorno, percentuale } from '../util/formato.js';
 import { oggiIso, cicloContenente, cicloPrecedente, cicloSuccessivo, dentroCiclo } from '../util/date.js';
@@ -22,6 +23,11 @@ const SOGLIA_SWIPE = 70;
 function cicloValido(giornoInizio) {
   return ciclo && cicloContenente(ciclo.inizio, giornoInizio).inizio === ciclo.inizio;
 }
+
+// Ogni riga dell'elenco (e ogni giorno) ha una chiave stabile: serve a riconoscerla prima e dopo un cambio.
+// Solo lettere, cifre, - e _: deve valere come nome CSS (view-transition-name).
+const chiaveRiga = (el) => (el.dataset.id ? `r-${el.dataset.id}` : `g-${el.dataset.data}`).replace(/[^\w-]/g, '_');
+const sulloSchermo = (el) => { const r = el.getBoundingClientRect(); return r.bottom > -150 && r.top < innerHeight + 150; };
 
 export function monta(radice) {
   radice.classList.add('vista-mese');
@@ -94,7 +100,7 @@ export function monta(radice) {
         </div>`;
     }
     return gruppi.map((g) => `
-      <section class="giorno">
+      <section class="giorno" data-data="${g.data}">
         <header class="giorno-testata">
           <h2>${etichettaGiorno(g.data, oggi)}</h2>
           ${g.haTotale ? `<span class="giorno-totale">${g.totale === 0 ? euro(0) : euroConSegno(g.totale)}</span>` : ''}
@@ -105,7 +111,7 @@ export function monta(radice) {
       </section>`).join('');
   }
 
-  async function disegna({ direzione = 0, evidenziaId = null } = {}) {
+  async function disegna({ direzione = 0, evidenziaId = null, riassesta = false } = {}) {
     const mia = ++sequenza;
     const corrente = ciclo;
     const movimenti = await movimentiPeriodo(corrente.inizio, corrente.fine);
@@ -116,10 +122,21 @@ export function monta(radice) {
     const ind = indicatoreStipendio(movimenti, categorie, mappaDeiConti());
     const valoreEroe = ind.stato === 'assente' ? ind.uscite : Math.abs(ind.restano);
 
-    movimentiMostrati = new Map(movimenti.map((m) => [m.id, m]));
-    titolo.textContent = etichettaCiclo(corrente, giornoInizio());
-    contenuto.innerHTML = htmlIndicatore(ind, valoreEroe) + htmlRiepilogo(totaliPeriodo(movimenti))
-      + htmlElenco(raggruppaPerGiorno(movimenti), oggi, evidenziaId);
+    const scrivi = () => {
+      movimentiMostrati = new Map(movimenti.map((m) => [m.id, m]));
+      titolo.textContent = etichettaCiclo(corrente, giornoInizio());
+      contenuto.innerHTML = htmlIndicatore(ind, valoreEroe) + htmlRiepilogo(totaliPeriodo(movimenti))
+        + htmlElenco(raggruppaPerGiorno(movimenti), oggi, evidenziaId);
+    };
+    // Un movimento aggiunto, cambiato o tolto: le righe scivolano al loro posto invece di saltare.
+    // Si aspetta che il pannello dell'inserimento sia chiuso, così il movimento si vede accadere.
+    if (riassesta && !direzione && transizioneDisponibile() && await quandoNessunPannello()) {
+      if (mia !== sequenza) return;
+      await riassestaElenco(scrivi);
+      if (mia !== sequenza) return;
+    } else {
+      scrivi();
+    }
 
     contenuto.classList.remove('slide-avanti', 'slide-indietro');
     if (direzione) {
@@ -134,6 +151,27 @@ export function monta(radice) {
     if (barra) requestAnimationFrame(() => requestAnimationFrame(() => { barra.style.width = `${barra.dataset.larghezza}%`; }));
 
     if (evidenziaId) $('.appena-aggiunto', contenuto)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
+  /**
+   * Riscrive l'elenco dentro una transizione: le righe visibili prima e dopo hanno un nome (il loro id), così il
+   * browser le fa scivolare dalla vecchia alla nuova posizione; quelle nuove entrano, quelle tolte escono.
+   * Solo le righe vicine allo schermo: dare un nome a centinaia di righe renderebbe lenta la foto.
+   */
+  async function riassestaElenco(scrivi) {
+    const nomiRighe = (vicine) => [...contenuto.querySelectorAll('.riga-mov[data-id], .giorno[data-data]')]
+      .filter((el) => vicine.has(chiaveRiga(el)) || sulloSchermo(el))
+      .map((el) => [el, `m${chiaveRiga(el)}`, 'riga']);
+    const prima = nomiRighe(new Set());
+    const visti = new Set(prima.map(([el]) => chiaveRiga(el)));
+    const togliPrima = nomina(prima);
+    let togliDopo = () => {};
+    const { fatto, finita } = conTransizione(() => {
+      scrivi();
+      togliDopo = nomina(nomiRighe(visti));
+    }, { tipi: ['elenco'] });
+    await fatto;
+    finita.then(() => { togliPrima(); togliDopo(); });
   }
 
   function vai(direzione) {
@@ -155,8 +193,16 @@ export function monta(radice) {
     else if (az === 'succ') vai(1);
     else if (az === 'oggi') tornaAdOggi();
     else if (az === 'scheda-entrate' || az === 'scheda-spese') {
+      const valore = $(`[data-az="${az}"] .mini-valore`, radice);
       document.dispatchEvent(new CustomEvent('spese2:vai', {
-        detail: { rotta: 'categorie', periodo: { modo: 'mese', da: ciclo.inizio, a: ciclo.fine }, tipo: az === 'scheda-entrate' ? 'entrata' : 'spesa' },
+        detail: {
+          rotta: 'categorie',
+          periodo: { modo: 'mese', da: ciclo.inizio, a: ciclo.fine },
+          tipo: az === 'scheda-entrate' ? 'entrata' : 'spesa',
+          cifra: Number(valore?.dataset.cent),
+          // La cifra della scheda "vola" fino al totale di Categorie (vedi mostra in app.js).
+          legame: { da: `[data-az="${az}"] .mini-valore`, a: '.ct-totale [data-r="hero"]' },
+        },
       }));
     } else if (az === 'scheda-risparmio') {
       apriDettaglioRisparmio({ ciclo, giornoInizio: giornoInizio() });
@@ -188,9 +234,11 @@ export function monta(radice) {
     }
   }, { passive: true });
 
-  disegna();
+  // pronto: la prima volta che la sezione ha i dati disegnati (serve alla transizione d'ingresso).
+  const pronto = disegna();
 
   return {
+    pronto,
     /** Chiamata quando cambiano movimenti o impostazioni. */
     aggiorna(dettaglio = {}) {
       if (dettaglio.evento === 'impostazioni') {
@@ -206,7 +254,7 @@ export function monta(radice) {
         direzione = nuovo.inizio > ciclo.inizio ? 1 : -1;
         ciclo = nuovo;
       }
-      disegna({ direzione, evidenziaId: salvato ? dettaglio.id : null });
+      disegna({ direzione, evidenziaId: salvato ? dettaglio.id : null, riassesta: true });
     },
   };
 }

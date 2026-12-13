@@ -1,0 +1,114 @@
+/* Movimento tra uno stato e l'altro della pagina (View Transitions) e piccole comparse.
+   Le transizioni partono da js/util/transizioni.js; i "tipi" (sezione, avanti, indietro, elenco) scelgono le animazioni.
+   Con "Rimuovi animazioni" di Android non parte nessuna transizione (il JS cambia la pagina e basta). */
+
+/* ---- Cosa resta fermo ----
+   Durante una transizione la barra in basso, il pulsante + e gli avvisi hanno un nome loro: così restano fermi e sopra
+   alla pagina che scorre. Il nome si dà SOLO durante la transizione: un elemento con nome isola la sua sfocatura
+   (backdrop-filter) e la barra non sfocherebbe più il contenuto che le passa sotto. */
+html:active-view-transition-type(sezione, elenco) .nav { view-transition-name: nav; }
+html:active-view-transition-type(sezione, elenco) #fab { view-transition-name: fab; }
+html:active-view-transition-type(sezione, elenco) #strato-toast { view-transition-name: avvisi; }
+::view-transition-group(nav),
+::view-transition-group(fab),
+::view-transition-group(avvisi) { animation: none; }
+/* Si vede subito il nuovo stato, che resta "vivo": il cerchio della voce attiva scorre con la sua animazione. */
+::view-transition-old(nav),
+::view-transition-old(fab),
+::view-transition-old(avvisi) { display: none; }
+::view-transition-new(nav),
+::view-transition-new(fab),
+::view-transition-new(avvisi) { animation: none; }
+
+/* Lo sfondo della pagina non si muove. */
+html:active-view-transition-type(sezione, elenco)::view-transition-old(root),
+html:active-view-transition-type(sezione, elenco)::view-transition-new(root) { animation: none; }
+
+/* ---- 1. Cambio di sezione: la vecchia esce da un lato, la nuova entra dall'altro ----
+   "avanti" = verso destra nella barra (da Mese verso Altro), "indietro" = verso sinistra. */
+html:active-view-transition-type(sezione) #vista { view-transition-name: vista; }
+::view-transition-group(vista) { animation: none; }
+/* La foto della vecchia sezione va spostata di quanto si era scesi nella pagina (--vt-scorri, impostato dal JS). */
+::view-transition-old(vista) { translate: 0 var(--vt-scorri, 0px); }
+
+html:active-view-transition-type(avanti)::view-transition-old(vista) { animation: vt-esce-a-sinistra var(--dur-1) var(--ease) both; }
+html:active-view-transition-type(avanti)::view-transition-new(vista) { animation: vt-entra-da-destra var(--dur-2) var(--ease) both; }
+html:active-view-transition-type(indietro)::view-transition-old(vista) { animation: vt-esce-a-destra var(--dur-1) var(--ease) both; }
+html:active-view-transition-type(indietro)::view-transition-new(vista) { animation: vt-entra-da-sinistra var(--dur-2) var(--ease) both; }
+
+@keyframes vt-esce-a-sinistra { to { opacity: 0; transform: translateX(-32px); } }
+@keyframes vt-esce-a-destra { to { opacity: 0; transform: translateX(32px); } }
+@keyframes vt-entra-da-destra { from { opacity: 0; transform: translateX(32px); } }
+@keyframes vt-entra-da-sinistra { from { opacity: 0; transform: translateX(-32px); } }
+
+/* ---- 2. La cifra che vola (da una scheda di Mese al totale di Categorie, e ritorno) ----
+   Le due foto (cifra piccola e cifra grande) si adattano all'altezza del riquadro che si allarga: il testo cresce
+   senza deformarsi. */
+::view-transition-group(cifra) { animation-duration: var(--dur-3); animation-timing-function: var(--ease); }
+::view-transition-old(cifra),
+::view-transition-new(cifra) { width: auto; height: 100%; }
+
+/* ---- 3. Elenco che si riassesta (movimento aggiunto, cambiato o tolto) ---- */
+::view-transition-group(*.riga) { animation-duration: var(--dur-3); animation-timing-function: var(--ease); }
+/* Una riga che c'è solo dopo entra; una che c'era solo prima esce. */
+::view-transition-new(*.riga):only-child { animation: vt-riga-entra var(--dur-3) var(--ease) both; }
+::view-transition-old(*.riga):only-child { animation: vt-riga-esce var(--dur-2) var(--ease) both; }
+@keyframes vt-riga-entra { from { opacity: 0; transform: scale(0.96); } }
+@keyframes vt-riga-esce { to { opacity: 0; transform: scale(0.96); } }
+
+/* ---- 4. Comparse morbide: messaggi e riquadri che si mostrano e si nascondono (attributo hidden) ----
+   Entrano scendendo di poco e sfumando, ed escono allo stesso modo invece di sparire di colpo. */
+:is(.flusso-errore, .sel-errore, [data-r="avviso-data"], .ins-sugg-wrap) {
+  transition: opacity var(--dur-2) var(--ease), translate var(--dur-2) var(--ease), display var(--dur-2) allow-discrete;
+  @starting-style { opacity: 0; translate: 0 -6px; }
+}
+:is(.flusso-errore, .sel-errore, [data-r="avviso-data"], .ins-sugg-wrap)[hidden] { opacity: 0; translate: 0 -6px; }
+/* Il riquadro della nota prende il posto della riga dei chip: entra morbido, ma esce subito (i due non devono
+   comparire insieme). */
+.ins-editor-nota {
+  transition: opacity var(--dur-2) var(--ease), translate var(--dur-2) var(--ease);
+  @starting-style { opacity: 0; translate: 0 -6px; }
+}
+
+/* ---- 5. Sfumature sui bordi solo quando c'è altro da scorrere ----
+   Una maschera toglie una fascia sfumata a ogni estremo; un'animazione legata allo scorrimento la allarga quando ci si
+   allontana da quel bordo e la chiude quando lo si raggiunge. Se il contenuto ci sta tutto, nessuna sfumatura. */
+@property --sfuma-inizio { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --sfuma-fine { syntax: "<length>"; inherits: false; initial-value: 0px; }
+
+@supports (animation-timeline: scroll()) {
+  .sel-scorri, .ins-riga-b {
+    --sfuma: 32px;
+    mask:
+      linear-gradient(black, black) no-clip subtract,
+      linear-gradient(to right, black, transparent) 0 0 / var(--sfuma-inizio) 100% no-repeat no-clip,
+      linear-gradient(to right, transparent, black) 100% 0 / var(--sfuma-fine) 100% no-repeat no-clip;
+    animation: sfuma-apri-inizio linear both, sfuma-chiudi-fine linear both;
+    animation-timeline: scroll(self inline);
+    animation-range: 0 var(--sfuma), calc(100% - var(--sfuma)) 100%;
+    scroll-padding-inline: var(--sfuma);
+  }
+  .ins-corpo {
+    --sfuma: 36px;
+    mask:
+      linear-gradient(black, black) no-clip subtract,
+      linear-gradient(to bottom, black, transparent) 0 0 / 100% var(--sfuma-inizio) no-repeat no-clip,
+      linear-gradient(to bottom, transparent, black) 0 100% / 100% var(--sfuma-fine) no-repeat no-clip;
+    animation: sfuma-apri-inizio linear both, sfuma-chiudi-fine linear both;
+    animation-timeline: scroll(self block);
+    animation-range: 0 var(--sfuma), calc(100% - var(--sfuma)) 100%;
+  }
+}
+@keyframes sfuma-apri-inizio { to { --sfuma-inizio: var(--sfuma); } }
+@keyframes sfuma-chiudi-fine { from { --sfuma-fine: var(--sfuma); } }
+
+/* ---- 6. Colori del browser: testo selezionato, cursore di scrittura, caselle e cursori nativi ---- */
+:root { accent-color: var(--accento); caret-color: var(--accento); }
+::selection { background: color-mix(in srgb, var(--accento) 32%, transparent); }
+
+/* Le animazioni di questo file seguono "Rimuovi animazioni" anche se una transizione partisse lo stesso. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) { animation: none !important; }
+}
