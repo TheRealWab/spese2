@@ -62,6 +62,14 @@ export async function aggiornaMovimento(id, dati) {
 
 export const eliminaMovimento = (id) => elimina('movimenti', id);
 
+/** Rimette un movimento appena eliminato esattamente com'era (stesso id e date di creazione): serve ad "Annulla". */
+export async function ripristinaMovimento(movimento) {
+  const errore = validaMovimento(movimento);
+  if (errore) throw new Error(errore);
+  await salva('movimenti', { ...movimento });
+  return movimento;
+}
+
 /** Movimenti con data compresa tra `da` e `a` (inclusi). */
 export const movimentiPeriodo = (da, a) => perIntervallo('movimenti', 'data', da, a);
 

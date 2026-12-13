@@ -28,6 +28,15 @@ export function applicaTasto(testo, tasto) {
   return testo + tasto;
 }
 
+/**
+ * Come applicaTasto, ma su un importo PROPOSTO (per esempio quello copiato da "Duplica"): la prima cifra o la virgola
+ * lo sostituiscono invece di aggiungersi in coda; "cancella" toglie l'ultima cifra come sempre.
+ */
+export function applicaTastoSuProposta(testo, tasto) {
+  if (tasto === 'cancella' || tasto === 'azzera') return applicaTasto(testo, tasto);
+  return applicaTasto('', tasto);
+}
+
 const TASTI = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'cancella'];
 
 /** Costruisce il tastierino dentro `contenitore`. `alTasto(tasto)` riceve ogni pressione. */

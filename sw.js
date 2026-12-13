@@ -6,7 +6,7 @@
 
 // Va tenuta uguale a VERSIONE_APP in js/versione.js (lo verifica un test).
 // Cambiarla a ogni rilascio: cambia il nome della cache e i file vengono riscaricati.
-const VERSIONE = '2.4.0';
+const VERSIONE = '2.5.0';
 const PREFISSO_CACHE = 'spese2-';
 const CACHE = `${PREFISSO_CACHE}${VERSIONE}`;
 
@@ -105,6 +105,7 @@ const FILE = [
   'js/components/grafico-andamento.js',
   'js/components/grafico-barre.js',
   'js/components/inserimento.js',
+  'js/components/menu-azioni.js',
   'js/components/pannello.js',
   'js/components/riga-movimento.js',
   'js/components/ricorrenti-elenco.js',

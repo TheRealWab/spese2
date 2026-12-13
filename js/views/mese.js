@@ -1,18 +1,20 @@
 // Area "Mese" (SPEC §6.1): indicatore stipendio, riepilogo del ciclo ed elenco dei movimenti per giorno.
 
-import { $ } from '../util/dom.js';
+import { $, vibra } from '../util/dom.js';
 import { conTransizione, transizioneDisponibile, quandoNessunPannello, nomina } from '../util/transizioni.js';
 import { icona } from '../util/icone.js';
 import { euro, euroCompatto, euroArrotondato, euroConSegno, etichettaCiclo, etichettaGiorno, percentuale } from '../util/formato.js';
 import { oggiIso, cicloContenente, cicloPrecedente, cicloSuccessivo, dentroCiclo } from '../util/date.js';
 import { animaCifre, attrCifra } from '../util/animazione.js';
 import { impostazioni } from '../model/impostazioni.js';
-import { movimentiPeriodo } from '../model/movimenti.js';
+import { movimentiPeriodo, eliminaMovimento, ripristinaMovimento } from '../model/movimenti.js';
 import { mappaDelleCategorie, mappaDeiConti, categoriaStipendio } from '../model/catalogo.js';
 import { indicatoreStipendio, totaliPeriodo, raggruppaPerGiorno } from '../model/calcoli.js';
 import { htmlRigaMovimento } from '../components/riga-movimento.js';
 import { apriInserimento } from '../components/inserimento.js';
 import { apriDettaglioRisparmio } from '../components/dettaglio-risparmio.js';
+import { apriMenuAzioni, chiudiMenuAzioni } from '../components/menu-azioni.js';
+import { mostraToast } from '../components/toast.js';
 
 // Stato che sopravvive al cambio di area: tornando su Mese si ritrova lo stesso periodo.
 let ciclo = null;
@@ -28,6 +30,12 @@ function cicloValido(giornoInizio) {
 // Solo lettere, cifre, - e _: deve valere come nome CSS (view-transition-name).
 const chiaveRiga = (el) => (el.dataset.id ? `r-${el.dataset.id}` : `g-${el.dataset.data}`).replace(/[^\w-]/g, '_');
 const sulloSchermo = (el) => { const r = el.getBoundingClientRect(); return r.bottom > -150 && r.top < innerHeight + 150; };
+
+// Il gesto "tieni premuto" si spiega una volta sola, la prima volta che Mese mostra dei movimenti.
+const CHIAVE_SUGGERIMENTO = 'spese2_suggerimento_tieni_premuto';
+
+/** Avvisa del movimento cambiato: Mese e le altre sezioni si aggiornano da sole. */
+const avvisaMovimento = (m, azione) => document.dispatchEvent(new CustomEvent('spese2:movimenti', { detail: { id: m.id, data: m.data, azione } }));
 
 export function monta(radice) {
   radice.classList.add('vista-mese');
@@ -123,6 +131,7 @@ export function monta(radice) {
     const valoreEroe = ind.stato === 'assente' ? ind.uscite : Math.abs(ind.restano);
 
     const scrivi = () => {
+      chiudiMenuAzioni();
       movimentiMostrati = new Map(movimenti.map((m) => [m.id, m]));
       titolo.textContent = etichettaCiclo(corrente, giornoInizio());
       contenuto.innerHTML = htmlIndicatore(ind, valoreEroe) + htmlRiepilogo(totaliPeriodo(movimenti))
@@ -211,9 +220,78 @@ export function monta(radice) {
       apriInserimento({ iniziale: { tipo: 'entrata', categoriaId: stipendio?.id ?? null } });
     } else {
       const riga = e.target.closest('.riga-mov');
-      if (riga) apriInserimento({ movimento: movimentiMostrati.get(riga.dataset.id) });
+      // Subito dopo una pressione lunga il dito che si alza non deve anche aprire la modifica.
+      if (riga && Date.now() - ultimaPressione > 600) apriInserimento({ movimento: movimentiMostrati.get(riga.dataset.id) });
     }
   });
+
+  // ---- Tieni premuto su una riga: Modifica, Duplica, Elimina ----
+  // Su Android tenere premuto genera lo stesso evento del clic destro del mouse (contextmenu): è il browser a
+  // distinguere la pressione lunga dallo scorrimento, e col mouse funziona anche il tasto destro.
+  let ultimaPressione = 0;
+  radice.addEventListener('contextmenu', (e) => {
+    const riga = e.target.closest('.riga-mov');
+    const movimento = riga && movimentiMostrati.get(riga.dataset.id);
+    if (!movimento) return;
+    e.preventDefault(); // niente menu di Chrome (Copia, Seleziona…)
+    ultimaPressione = Date.now();
+    vibra(12);
+    azioniRiga(riga, movimento);
+  });
+
+  async function azioniRiga(riga, m) {
+    const scelta = await apriMenuAzioni(riga, [
+      { id: 'modifica', etichetta: 'Modifica', icona: 'pencil' },
+      { id: 'duplica', etichetta: 'Duplica', icona: 'copy' },
+      { id: 'elimina', etichetta: 'Elimina', icona: 'trash-2', pericolo: true },
+    ], { etichetta: 'Azioni sul movimento' });
+    if (scelta === 'modifica') apriInserimento({ movimento: m });
+    else if (scelta === 'duplica') duplica(m);
+    else if (scelta === 'elimina') eliminaConAnnulla(m);
+  }
+
+  /** Nuovo movimento uguale a questo ma con la data di oggi: si controlla e si salva (l'importo si può riscrivere). */
+  function duplica(m) {
+    const { tipo, importo, categoriaId, contoId, contoDestinazioneId, nota } = m;
+    apriInserimento({ iniziale: { tipo, importo, categoriaId, contoId, contoDestinazioneId, nota } });
+  }
+
+  /** Elimina subito, senza chiedere conferma: per qualche secondo "Annulla" lo rimette esattamente com'era. */
+  async function eliminaConAnnulla(m) {
+    try {
+      await eliminaMovimento(m.id);
+    } catch (errore) {
+      console.error(errore);
+      mostraToast('Non sono riuscito a eliminare. Riprova.');
+      return;
+    }
+    vibra(15);
+    avvisaMovimento(m, 'eliminato');
+    mostraToast('Movimento eliminato', {
+      durata: 6000,
+      azione: {
+        etichetta: 'Annulla',
+        alClick: async () => {
+          try {
+            await ripristinaMovimento(m);
+            avvisaMovimento(m, 'creato'); // torna al suo posto, evidenziato
+          } catch (errore) {
+            console.error(errore);
+            mostraToast('Non sono riuscito a rimetterlo. Riprova.');
+          }
+        },
+      },
+    });
+  }
+
+  /** La prima volta che ci sono movimenti da mostrare, si spiega il gesto (una volta sola). */
+  function suggerisciPressioneLunga() {
+    try {
+      if (localStorage.getItem(CHIAVE_SUGGERIMENTO) || !movimentiMostrati.size) return;
+      localStorage.setItem(CHIAVE_SUGGERIMENTO, '1');
+    } catch { return; }
+    setTimeout(() => mostraToast('Novità: tieni premuto un movimento per duplicarlo o eliminarlo', { durata: 7000 }), 1500);
+  }
 
   // Scorrimento orizzontale = cambio periodo (solo gesti decisamente orizzontali).
   let inizioX = 0;
@@ -236,6 +314,7 @@ export function monta(radice) {
 
   // pronto: la prima volta che la sezione ha i dati disegnati (serve alla transizione d'ingresso).
   const pronto = disegna();
+  pronto.then(suggerisciPressioneLunga);
 
   return {
     pronto,

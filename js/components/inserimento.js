@@ -2,7 +2,7 @@
 // Obiettivo: una spesa normale in tre tocchi — importo → categoria → salva.
 
 import { apriPannello } from './pannello.js';
-import { creaTastierino, applicaTasto } from './tastierino.js';
+import { creaTastierino, applicaTasto, applicaTastoSuProposta } from './tastierino.js';
 import { scegliConto, scegliData, conferma } from './selettori.js';
 import { apriEditorRicorrente } from './editor-ricorrente.js';
 import { movimentiEsclusi } from '../model/patrimonio.js';
@@ -37,7 +37,7 @@ export async function apriInserimento({ movimento = null, iniziale = {} } = {}) 
 
   const conti = [...contiAttivi()];
   // In modifica un conto archiviato dev'essere comunque selezionabile/visibile.
-  for (const id of [movimento?.contoId, movimento?.contoDestinazioneId]) {
+  for (const id of [movimento?.contoId, movimento?.contoDestinazioneId, iniziale.contoId, iniziale.contoDestinazioneId]) {
     const c = id && contoPerId(id);
     if (c && !conti.includes(c)) conti.push(c);
   }
@@ -45,12 +45,14 @@ export async function apriInserimento({ movimento = null, iniziale = {} } = {}) 
 
   const stato = {
     tipo: movimento?.tipo ?? iniziale.tipo ?? 'spesa',
-    cifre: movimento ? centesimiInDigitato(movimento.importo) : '',
+    cifre: movimento ? centesimiInDigitato(movimento.importo) : (iniziale.importo > 0 ? centesimiInDigitato(iniziale.importo) : ''),
+    // Importo copiato da "Duplica": il primo tasto lo sostituisce (vedi applicaTastoSuProposta).
+    cifreProposte: !movimento && iniziale.importo > 0,
     categoriaId: movimento?.categoriaId ?? iniziale.categoriaId ?? null,
-    contoId: movimento?.contoId ?? contoDefault,
-    contoDestinazioneId: movimento?.contoDestinazioneId ?? null,
+    contoId: movimento?.contoId ?? (conti.some((c) => c.id === iniziale.contoId) ? iniziale.contoId : contoDefault),
+    contoDestinazioneId: movimento?.contoDestinazioneId ?? iniziale.contoDestinazioneId ?? null,
     data: movimento?.data ?? oggi,
-    nota: movimento?.nota ?? '',
+    nota: movimento?.nota ?? iniziale.nota ?? '',
     note: [], // note già usate nella categoria scelta (per i suggerimenti)
     modoNota: false,
     salvando: false,
@@ -114,10 +116,13 @@ export async function apriInserimento({ movimento = null, iniziale = {} } = {}) 
     const campoNota = $('#campo-nota', el);
     const sfondo = el.closest('.pannello-sfondo');
 
-    creaTastierino(r('tastierino'), (tasto) => {
-      stato.cifre = applicaTasto(stato.cifre, tasto);
+    creaTastierino(r('tastierino'), (tasto) => premiTasto(tasto));
+
+    function premiTasto(tasto) {
+      stato.cifre = stato.cifreProposte ? applicaTastoSuProposta(stato.cifre, tasto) : applicaTasto(stato.cifre, tasto);
+      stato.cifreProposte = false;
       aggiornaImporto();
-    });
+    }
 
     // ---- Aggiornamenti parziali della vista ----
 
@@ -459,10 +464,7 @@ export async function apriInserimento({ movimento = null, iniziale = {} } = {}) 
       else if (e.key === ',' || e.key === '.') tasto = ',';
       else if (e.key === 'Backspace') tasto = 'cancella';
       else if (e.key === 'Enter') { e.preventDefault(); salva(); return; }
-      if (tasto) {
-        stato.cifre = applicaTasto(stato.cifre, tasto);
-        aggiornaImporto();
-      }
+      if (tasto) premiTasto(tasto);
     };
     document.addEventListener('keydown', suTastiera);
     c.chiuso.then(() => document.removeEventListener('keydown', suTastiera));

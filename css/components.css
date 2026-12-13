@@ -448,3 +448,57 @@ html[data-nav="compatta"] .fab { opacity: 0; transform: translateY(20px) scale(0
 @media (prefers-reduced-motion: reduce) {
   .nav-interno, .nav-etichetta, .fab, .nav-interno[data-animata] .nav-indicatore { transition: none; }
 }
+
+/* ---- Menu di azioni (tenendo premuta una riga): js/components/menu-azioni.js ---- */
+/* Il popover è un velo trasparente a tutto schermo: un tocco fuori dal menu chiude e basta. */
+.menu-velo {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+/* Il menu si attacca alla riga premuta: sotto, allineato a destra; se sotto non c'è spazio, sopra. */
+.menu-azioni {
+  /* fixed e non absolute: un elemento ancorato può agganciarsi solo a ciò che sta dentro il suo blocco contenitore,
+     e per un elemento fixed il blocco contenitore è lo schermo intero. */
+  position: fixed;
+  position-anchor: --menu-azioni;
+  top: anchor(bottom);
+  right: anchor(right);
+  position-try-fallbacks: flip-block;
+  margin-block: 6px;
+  display: grid;
+  min-width: 200px;
+  padding: 6px;
+  border: 1px solid var(--bordo);
+  border-radius: var(--r-l);
+  background: var(--scheda);
+  color: var(--testo);
+  box-shadow: var(--ombra-alta);
+  transform-origin: top right;
+  transition: opacity var(--dur-1) var(--ease), scale var(--dur-2) var(--ease-molla);
+  @starting-style { opacity: 0; scale: 0.9; }
+}
+.menu-voce {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 46px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-m);
+  font-weight: 600;
+  text-align: left;
+}
+.menu-voce:active, .menu-voce:focus-visible { background: var(--scheda-2); }
+.menu-voce-pericolo { color: var(--rosso); }
+/* La riga premuta resta evidenziata finché il menu è aperto. */
+.riga-mov.menu-ancora { background: var(--scheda-2); }
+/* Tenendo premuta una riga non deve partire la selezione del testo né il menu di Chrome (Copia, Seleziona...). */
+.riga-mov { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
