@@ -20,6 +20,7 @@ export const PREDEFINITE = {
   primoAvvio: null, // giorno in cui si è iniziato a usare l'app (per «Attivo dal…»)
   profilo: PROFILO_PREDEFINITO, // { nome, foto } (model/aspetto.js)
   sfondo: SFONDO_PREDEFINITO, // { id, foto, attenua } (model/aspetto.js)
+  suggerimentiVisti: [], // avvisi delle novità già mostrati (es. "tieni-premuto"): ognuno compare una volta sola
 };
 
 // Colori di sfondo per la barra di sistema del telefono (stessi valori di --sfondo in tokens.css).

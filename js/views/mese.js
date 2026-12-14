@@ -6,7 +6,7 @@ import { icona } from '../util/icone.js';
 import { euro, euroCompatto, euroArrotondato, euroConSegno, etichettaCiclo, etichettaGiorno, percentuale } from '../util/formato.js';
 import { oggiIso, cicloContenente, cicloPrecedente, cicloSuccessivo, dentroCiclo } from '../util/date.js';
 import { animaCifre, attrCifra } from '../util/animazione.js';
-import { impostazioni } from '../model/impostazioni.js';
+import { impostazioni, salvaImpostazioni } from '../model/impostazioni.js';
 import { movimentiPeriodo, eliminaMovimento, ripristinaMovimento } from '../model/movimenti.js';
 import { mappaDelleCategorie, mappaDeiConti, categoriaStipendio } from '../model/catalogo.js';
 import { indicatoreStipendio, totaliPeriodo, raggruppaPerGiorno } from '../model/calcoli.js';
@@ -31,8 +31,11 @@ function cicloValido(giornoInizio) {
 const chiaveRiga = (el) => (el.dataset.id ? `r-${el.dataset.id}` : `g-${el.dataset.data}`).replace(/[^\w-]/g, '_');
 const sulloSchermo = (el) => { const r = el.getBoundingClientRect(); return r.bottom > -150 && r.top < innerHeight + 150; };
 
-// Il gesto "tieni premuto" si spiega una volta sola, la prima volta che Mese mostra dei movimenti.
-const CHIAVE_SUGGERIMENTO = 'spese2_suggerimento_tieni_premuto';
+// Il gesto "tieni premuto" si spiega una volta sola, la prima volta che Mese mostra dei movimenti. Il "già visto" sta
+// nelle impostazioni (database), non nel localStorage: sul telefono il localStorage non sempre sopravvive alla
+// chiusura dell'app, e l'avviso ricompariva a ogni apertura.
+const SUGGERIMENTO = 'tieni-premuto';
+let suggerimentoMostrato = false; // anche se il salvataggio fallisse, in questa apertura non si ripete
 
 /** Avvisa del movimento cambiato: Mese e le altre sezioni si aggiornano da sole. */
 const avvisaMovimento = (m, azione) => document.dispatchEvent(new CustomEvent('spese2:movimenti', { detail: { id: m.id, data: m.data, azione } }));
@@ -286,10 +289,10 @@ export function monta(radice) {
 
   /** La prima volta che ci sono movimenti da mostrare, si spiega il gesto (una volta sola). */
   function suggerisciPressioneLunga() {
-    try {
-      if (localStorage.getItem(CHIAVE_SUGGERIMENTO) || !movimentiMostrati.size) return;
-      localStorage.setItem(CHIAVE_SUGGERIMENTO, '1');
-    } catch { return; }
+    const visti = impostazioni().suggerimentiVisti ?? [];
+    if (suggerimentoMostrato || visti.includes(SUGGERIMENTO) || !movimentiMostrati.size) return;
+    suggerimentoMostrato = true;
+    salvaImpostazioni({ suggerimentiVisti: [...visti, SUGGERIMENTO] }).catch((errore) => console.error(errore));
     setTimeout(() => mostraToast('Novità: tieni premuto un movimento per duplicarlo o eliminarlo', { durata: 7000 }), 1500);
   }
 
@@ -321,6 +324,7 @@ export function monta(radice) {
     /** Chiamata quando cambiano movimenti o impostazioni. */
     aggiorna(dettaglio = {}) {
       if (dettaglio.evento === 'impostazioni') {
+        if (Object.keys(dettaglio).every((k) => k === 'evento' || k === 'suggerimentiVisti')) return; // nulla da ridisegnare
         if (!cicloValido(giornoInizio())) ciclo = cicloContenente(oggiIso(), giornoInizio());
         disegna();
         return;
