@@ -6,7 +6,7 @@
 
 // Va tenuta uguale a VERSIONE_APP in js/versione.js (lo verifica un test).
 // Cambiarla a ogni rilascio: cambia il nome della cache e i file vengono riscaricati.
-const VERSIONE = '2.5.1';
+const VERSIONE = '2.6.0';
 const PREFISSO_CACHE = 'spese2-';
 const CACHE = `${PREFISSO_CACHE}${VERSIONE}`;
 
@@ -51,6 +51,7 @@ const FILE = [
   'js/model/azzera.js',
   'js/model/aspetto.js',
   'js/model/backup.js',
+  'js/model/chiave-backup.js',
   'js/model/backup-db.js',
   'js/model/calcoli.js',
   'js/model/catalogo.js',
@@ -90,6 +91,7 @@ const FILE = [
   'js/components/importa-guidata.js',
   'js/components/aggiorna-valore.js',
   'js/components/backup-esporta.js',
+  'js/components/prova-password.js',
   'js/components/blocco.js',
   'js/components/backup-ripristina.js',
   'js/components/ciambella.js',

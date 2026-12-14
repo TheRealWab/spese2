@@ -55,14 +55,29 @@ async function derivaChiave(password, sale, iterazioni) {
   );
 }
 
-/** Cifra i dati e restituisce il testo del file di backup. */
-export async function cifra(dati, password, { iterazioni = ITERAZIONI, adesso = new Date() } = {}) {
+/**
+ * Ricava dalla password la chiave del backup come 32 byte grezzi, insieme al sale e alle iterazioni usate.
+ * È la stessa chiave che derivaChiave produce per un file con quel sale: un file cifrato con cifraConChiave
+ * si apre con decifra(testo, password). Serve al backup con l'impronta, che conserva la chiave (chiusa) sul telefono.
+ */
+export async function ricavaChiaveBackup(password, { iterazioni = ITERAZIONI, sale = crypto.getRandomValues(new Uint8Array(16)) } = {}) {
   if (typeof password !== 'string' || password.length < LUNGHEZZA_MINIMA_PASSWORD) {
     throw new ErroreBackup(`La password deve avere almeno ${LUNGHEZZA_MINIMA_PASSWORD} caratteri.`);
   }
-  const sale = crypto.getRandomValues(new Uint8Array(16));
+  const base = await crypto.subtle.importKey('raw', codifica.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+  const bit = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: sale, iterations: iterazioni, hash: 'SHA-256' }, base, 256);
+  return { chiave: new Uint8Array(bit), sale, iterazioni };
+}
+
+/** Cifra i dati e restituisce il testo del file di backup. */
+export async function cifra(dati, password, { iterazioni = ITERAZIONI, adesso = new Date() } = {}) {
+  return cifraConChiave(dati, await ricavaChiaveBackup(password, { iterazioni }), { adesso });
+}
+
+/** Come cifra, ma con una chiave già ricavata (ricavaChiaveBackup): il file è identico e si apre con la password. */
+export async function cifraConChiave(dati, { chiave: grezza, sale, iterazioni }, { adesso = new Date() } = {}) {
+  const chiave = await crypto.subtle.importKey('raw', grezza, 'AES-GCM', false, ['encrypt']);
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const chiave = await derivaChiave(password, sale, iterazioni);
   const cifrato = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv, additionalData: datiAggiuntivi },
     chiave,
@@ -99,9 +114,26 @@ export function leggiIntestazione(testo, { minimoIterazioni = MINIMO_ITERAZIONI 
 /** Apre il backup con la password e restituisce i dati (già controllati). */
 export async function decifra(testo, password, opzioni = {}) {
   const intestazione = leggiIntestazione(testo, opzioni);
+  let chiave;
+  try {
+    chiave = await derivaChiave(password ?? '', intestazione.sale, intestazione.iterazioni);
+  } catch {
+    throw new ErroreBackup('Password errata oppure file danneggiato.');
+  }
+  return apriContenuto(intestazione, chiave);
+}
+
+/** Apre un backup con la chiave grezza (backup con l'impronta). Il file deve essere stato cifrato con quella chiave. */
+export async function decifraConChiave(testo, { chiave: grezza, sale }, opzioni = {}) {
+  const intestazione = leggiIntestazione(testo, opzioni);
+  if (aBase64(intestazione.sale) !== aBase64(sale)) throw new ErroreBackup('Il backup non è stato cifrato con questa chiave.');
+  const chiave = await crypto.subtle.importKey('raw', grezza, 'AES-GCM', false, ['decrypt']);
+  return apriContenuto(intestazione, chiave);
+}
+
+async function apriContenuto(intestazione, chiave) {
   let chiaro;
   try {
-    const chiave = await derivaChiave(password ?? '', intestazione.sale, intestazione.iterazioni);
     chiaro = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: intestazione.iv, additionalData: datiAggiuntivi }, chiave, intestazione.dati);
   } catch {
     throw new ErroreBackup('Password errata oppure file danneggiato.');
@@ -139,7 +171,8 @@ export function validaDatiBackup(dati) {
 /** Contenuto da cifrare: tutti gli archivi, senza le impostazioni che riguardano solo questo telefono. */
 export function pacchettoDati(archivi, adesso = new Date()) {
   const impostazioni = archivi.impostazioni.map((i) => {
-    const { sicurezza, ultimoBackup, ...resto } = i; // il blocco e la data dell'ultimo backup non si portano in giro
+    // Il blocco, la data dell'ultimo backup e la chiave chiusa con l'impronta riguardano solo questo telefono.
+    const { sicurezza, ultimoBackup, backupImpronta, ...resto } = i;
     return resto;
   });
   return { app: 'spese2', versioneDati: 1, creato: adesso.toISOString(), ...archivi, impostazioni };

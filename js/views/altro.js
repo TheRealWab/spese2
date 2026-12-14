@@ -13,6 +13,8 @@ import { sicurezza } from '../model/blocco.js';
 import { apriEsportaBackup } from '../components/backup-esporta.js';
 import { apriRipristinaBackup } from '../components/backup-ripristina.js';
 import { statoUltimoBackup, descriviUltimoBackup, promemoriaBackup } from '../model/backup.js';
+import { promemoriaPassword } from '../model/chiave-backup.js';
+import { apriProvaPassword } from '../components/prova-password.js';
 import { statoArchiviazione } from '../util/archiviazione.js';
 import { oggiIso, dataValida } from '../util/date.js';
 import { VERSIONE_APP, CREATORE } from '../versione.js';
@@ -43,6 +45,7 @@ export function monta(radice) {
     const haNome = Boolean(profilo.nome);
 
     const promemoria = promemoriaBackup(imp.ultimoBackup, imp.primoAvvio, oggiIso());
+    const provaPassword = promemoriaPassword(imp.backupImpronta, oggiIso());
 
     radice.innerHTML = `
       <h1 class="solo-sr">Altro</h1>
@@ -55,6 +58,16 @@ export function monta(radice) {
             <span class="riga-sotto">${promemoria.mai ? 'Non ne hai ancora fatto nessuno' : descriviUltimoBackup(promemoria)}</span>
           </span>
           <button type="button" class="pulsante pulsante-piccolo" data-az="backup-ora">Crea backup</button>
+        </div>` : ''}
+
+      ${provaPassword ? `
+        <div class="scheda promemoria-backup" role="status">
+          <span class="cerchio promemoria-icona" style="--dim:44px">${icona('fingerprint-pattern', 22)}</span>
+          <span class="riga-testo">
+            <span class="riga-titolo">Ricordi la password del backup?</span>
+            <span class="riga-sotto">Su un telefono nuovo servirà lei</span>
+          </span>
+          <button type="button" class="pulsante pulsante-piccolo" data-az="prova-password">Provala</button>
         </div>` : ''}
 
       <button type="button" class="scheda profilo-scheda" data-az="profilo" aria-label="Il tuo profilo">
@@ -229,6 +242,8 @@ export function monta(radice) {
       apriImportazione();
     } else if (az === 'sicurezza') {
       apriSicurezza();
+    } else if (az === 'prova-password') {
+      apriProvaPassword();
     } else if (az === 'backup-ora') {
       apriEsportaBackup();
     } else if (az === 'backup') {

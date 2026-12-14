@@ -6,6 +6,7 @@ import { caricaImpostazioni, impostazioni, applicaTema, seguiTemaDiSistema, assi
 import { applicaSfondo } from './util/sfondo-app.js';
 import { richiediArchiviazionePersistente } from './util/archiviazione.js';
 import { promemoriaBackup } from './model/backup.js';
+import { promemoriaPassword } from './model/chiave-backup.js';
 import { caricaCatalogo } from './model/catalogo.js';
 import { oggiIso } from './util/date.js';
 import { icona } from './util/icone.js';
@@ -59,8 +60,8 @@ function costruisciNavigazione() {
 function aggiornaPromemoriaBackup() {
   const voce = document.querySelector('.nav-voce[data-rotta="altro"]');
   if (!voce) return;
-  const { ultimoBackup, primoAvvio } = impostazioni();
-  const serve = Boolean(promemoriaBackup(ultimoBackup, primoAvvio, oggiIso()));
+  const { ultimoBackup, primoAvvio, backupImpronta } = impostazioni();
+  const serve = Boolean(promemoriaBackup(ultimoBackup, primoAvvio, oggiIso()) || promemoriaPassword(backupImpronta, oggiIso()));
   voce.toggleAttribute('data-promemoria', serve);
   if (serve) voce.setAttribute('aria-label', 'Altro, backup da fare');
   else voce.removeAttribute('aria-label');

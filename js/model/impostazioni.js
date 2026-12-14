@@ -21,6 +21,7 @@ export const PREDEFINITE = {
   profilo: PROFILO_PREDEFINITO, // { nome, foto } (model/aspetto.js)
   sfondo: SFONDO_PREDEFINITO, // { id, foto, attenua } (model/aspetto.js)
   suggerimentiVisti: [], // avvisi delle novità già mostrati (es. "tieni-premuto"): ognuno compare una volta sola
+  backupImpronta: null, // backup con l'impronta: chiave chiusa con l'impronta (model/chiave-backup.js); solo su questo telefono
 };
 
 // Colori di sfondo per la barra di sistema del telefono (stessi valori di --sfondo in tokens.css).

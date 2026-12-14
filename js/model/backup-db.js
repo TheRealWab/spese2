@@ -4,7 +4,9 @@ import { tutti, salvaGruppo, sostituisciArchivi } from '../db.js';
 import { oggiIso } from '../util/date.js';
 import { caricaCatalogo } from './catalogo.js';
 import { caricaImpostazioni, impostazioni, applicaTema, salvaImpostazioni, ID_IMPOSTAZIONI } from './impostazioni.js';
-import { ARCHIVI_BACKUP, cifra, decifra, pacchettoDati, unisci } from './backup.js';
+import { ARCHIVI_BACKUP, cifra, decifra, cifraConChiave, decifraConChiave, ricavaChiaveBackup, pacchettoDati, unisci } from './backup.js';
+import { recordImpronta, chiaveDalRecord, passwordCorrisponde } from './chiave-backup.js';
+import { registraImprontaBackup, segretoImpronta } from './impronta.js';
 import { aspettoDopoRipristino, normalizzaProfilo } from './aspetto.js';
 import { applicaSfondo } from '../util/sfondo-app.js';
 
@@ -25,6 +27,49 @@ export async function creaBackup(password) {
 }
 
 export const segnaBackupFatto = () => salvaImpostazioni({ ultimoBackup: oggiIso() });
+
+// ---- Backup con l'impronta (model/chiave-backup.js spiega come funziona) ----
+
+/** Chiede l'impronta e riapre la chiave del backup conservata. Lancia un errore se annullata o se non la apre. */
+export async function chiaveBackupDaImpronta() {
+  const record = impostazioni().backupImpronta;
+  if (!record) throw new Error('impronta-non-attiva');
+  return chiaveDalRecord(record, await segretoImpronta(record.credenziale, record.prfSale));
+}
+
+/** Come creaBackup, ma con la chiave riaperta dall'impronta: il file è lo stesso e si apre con la password. */
+export async function creaBackupConChiave(ricavata) {
+  const testo = await cifraConChiave(pacchettoDati(await leggiArchivi()), ricavata);
+  await decifraConChiave(testo, ricavata);
+  return testo;
+}
+
+/** Attiva il backup con l'impronta per questa password (il telefono chiede l'impronta, a volte due volte). */
+export async function attivaImprontaBackup(password) {
+  const ricavata = await ricavaChiaveBackup(password);
+  const registrata = await registraImprontaBackup();
+  await salvaImpostazioni({ backupImpronta: await recordImpronta(ricavata, registrata, oggiIso()) });
+}
+
+/** Nuova password per il backup con l'impronta: stessa credenziale, chiave nuova (chiede l'impronta). */
+export async function cambiaPasswordImpronta(password) {
+  const attuale = impostazioni().backupImpronta;
+  if (!attuale) throw new Error('impronta-non-attiva');
+  const ricavata = await ricavaChiaveBackup(password);
+  const segreto = await segretoImpronta(attuale.credenziale, attuale.prfSale);
+  await salvaImpostazioni({ backupImpronta: await recordImpronta(ricavata, { ...attuale, segreto }, oggiIso()) });
+}
+
+export const disattivaImprontaBackup = () => salvaImpostazioni({ backupImpronta: null });
+
+/** Il promemoria: la password scritta è quella giusta? Se sì, la prova si segna fatta oggi. */
+export async function provaPasswordBackup(password) {
+  const record = impostazioni().backupImpronta;
+  if (!record) return false;
+  const giusta = await passwordCorrisponde(password, record);
+  if (giusta) await salvaImpostazioni({ backupImpronta: { ...impostazioni().backupImpronta, provataIl: oggiIso() } });
+  return giusta;
+}
 
 /** Quanti movimenti, categorie e conti ci sono adesso (per avvisare prima di sostituire). */
 export async function contaDatiAttuali() {
@@ -70,6 +115,7 @@ export async function ripristinaBackup(dati, modo) {
     ...aspettoDopoRipristino(attuali, dalBackup), // un backup senza profilo e sfondo non cancella quelli di questo telefono
     sicurezza: attuali.sicurezza,
     ultimoBackup: attuali.ultimoBackup,
+    backupImpronta: attuali.backupImpronta ?? null, // la chiave chiusa con l'impronta è di questo telefono
     seedVersione: dalBackup.seedVersione ?? attuali.seedVersione ?? 1, // senza, l'app ricreerebbe i dati di partenza
   };
   await sostituisciArchivi({
